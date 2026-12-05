@@ -2,157 +2,166 @@ import platform
 import random
 import turtle
 
-# Próba załadowania dźwięku dla Windows
 if platform.system() == "Windows":
     import winsound
 
 
-def zagraj_dzwiek():
+# --- CONFIGURATION ---
+WINDOW_SIZE = 700
+BOUNDARY = 260
+SPAWN_LIMIT = 240
+NORMAL_STEP = 35
+TURBO_STEP = 55
+TURBO_MOVES_DURATION = 5
+CATCH_DISTANCE = 45
+
+REWARD_COLORS = ["#FFC107", "#00BCD4", "#8BC34A", "#FF5722", "#E91E63"]
+
+
+def play_turbo_sound() -> None:
+    """Play a rising three-tone sound when collecting a reward."""
     if platform.system() == "Windows":
-        winsound.Beep(587, 90)  # Dźwięk D5 (wyższy, bardziej wyścigowy ton)
-        winsound.Beep(880, 140)  # Dźwięk A5
+        winsound.Beep(523, 70)
+        winsound.Beep(659, 70)
+        winsound.Beep(880, 120)
     else:
         print("\a", end="", flush=True)
 
 
-# Konfiguracja okna
-okno = turtle.Screen()
-okno.title("Wyścig F1 - Zbieranie Gwiazdek")
-okno.bgcolor("#ECEFF1")  # Jasnoszare tło przypominające tor asfaltowy
-okno.setup(width=700, height=700)
+def create_f1_shape(with_turbo: bool = False) -> turtle.Shape:
+    """Build the F1 car compound shape pointing UP (North)."""
+    shape = turtle.Shape("compound")
 
-# Rejestracja kształtu bolidu F1 (PIONOWO - przód skierowany w górę osi Y)
-f1_ksztalt = turtle.Shape("compound")
-
-# Tylny spojler (szeroki prostokąt na dole)
-tylny_spojler = ((-16, -28), (16, -28), (16, -22), (-16, -22))
-f1_ksztalt.addcomponent(tylny_spojler, "#B71C1C", "black")
-
-# Główny kadłub bolidu (zwężający się ku przodowi nos)
-kadlub = (
-    (-11, -22),
-    (11, -22),
-    (11, -2),
-    (4, 24),
-    (-4, 24),
-    (-11, -2),
-)
-f1_ksztalt.addcomponent(kadlub, "#E53935", "black")
-
-# Przedni spojler (wąski element na samym szczycie nosa)
-przedni_spojler = ((-15, 22), (15, 22), (15, 27), (-15, 27))
-f1_ksztalt.addcomponent(przedni_spojler, "#FFFFFF", "black")
-
-# Kokpit (czarne wnętrze)
-kokpit = ((-5, -10), (5, -10), (4, 4), (-4, 4))
-f1_ksztalt.addcomponent(kokpit, "#212121", "black")
-
-# Kask kierowcy (żółta kropka w kokpicie)
-kask = ((-3, -5), (3, -5), (3, 1), (-3, 1))
-f1_ksztalt.addcomponent(kask, "#FFEB3B", "black")
-
-# Koła F1 (szerokie z tyłu, nieco węższe z przodu, odsłonięte)
-kolo_pt = ((12, -21), (19, -21), (19, -9), (12, -9))  # Prawe tylne
-kolo_lt = ((-19, -21), (-12, -21), (-12, -9), (-19, -9))  # Lewe tylne
-kolo_pp = ((10, 9), (16, 9), (16, 19), (10, 19))  # Prawe przednie
-kolo_lp = ((-16, 9), (-10, 9), (-10, 19), (-16, 19))  # Lewe przednie
-
-for k in [kolo_pt, kolo_lt, kolo_pp, kolo_lp]:
-    f1_ksztalt.addcomponent(k, "#212121", "black")
-
-okno.register_shape("bolid_f1", f1_ksztalt)
-
-# Postać gracza (Bolid F1)
-gracz = turtle.Turtle()
-gracz.shape("bolid_f1")
-gracz.shapesize(2.2, 2.2)
-gracz.penup()
-gracz.speed(0)
-gracz.setheading(90)  # Ustawienie bolidu przodem do góry na starcie
-
-# Cel do zebrania (np. puchar / paliwo / gwiazdka)
-nagroda = turtle.Turtle()
-nagroda.shape("circle")
-nagroda.color("#FFC107")
-nagroda.shapesize(2.5, 2.5)
-nagroda.penup()
-nagroda.speed(0)
-nagroda.goto(120, 120)
-
-# Licznik punktów
-punkty = 0
-napis = turtle.Turtle()
-napis.hideturtle()
-napis.penup()
-napis.goto(0, 290)
-napis.write(
-    f"Punkty F1: {punkty}", align="center", font=("Arial", 24, "bold")
-)
-
-KROK = 45
-
-
-def w_gore():
-    gracz.setheading(90)
-    if gracz.ycor() < 250:
-        gracz.forward(KROK)
-    sprawdz_kolizje()
-
-
-def w_dol():
-    gracz.setheading(270)
-    if gracz.ycor() > -250:
-        gracz.forward(KROK)
-    sprawdz_kolizje()
-
-
-def w_lewo():
-    gracz.setheading(180)
-    if gracz.xcor() > -250:
-        gracz.forward(KROK)
-    sprawdz_kolizje()
-
-
-def w_prawo():
-    gracz.setheading(0)
-    if gracz.xcor() < 250:
-        gracz.forward(KROK)
-    sprawdz_kolizje()
-
-
-def sprawdz_kolizje():
-    global punkty
-    if gracz.distance(nagroda) < 60:
-        punkty += 1
-        zagraj_dzwiek()
-
-        x = random.randint(-230, 230)
-        y = random.randint(-230, 230)
-        nagroda.goto(x, y)
-
-        kolory = ["#FFC107", "#00BCD4", "#8BC34A", "#FF5722", "#E91E63"]
-        nagroda.color(random.choice(kolory))
-
-        napis.clear()
-        pochwaly = [
-            "Wziuuu!",
-            "Super wyścig!",
-            "Mistrz F1!",
-            "Ale szybko!",
-            "Brawo!",
+    # Exhaust flames (drawn first so they appear under the rear wing)
+    if with_turbo:
+        flames = [
+            (((-11, -28), (-2, -28), (-6, -46)), "#FF5722", "#E64A19"),
+            (((2, -28), (11, -28), (6, -46)), "#FF5722", "#E64A19"),
+            (((-8, -28), (-4, -28), (-6, -38)), "#FFEB3B", "#FFEB3B"),
+            (((4, -28), (8, -28), (6, -38)), "#FFEB3B", "#FFEB3B"),
         ]
-        napis.write(
-            f"{random.choice(pochwaly)} Wynik: {punkty}",
-            align="center",
-            font=("Arial", 24, "bold"),
-        )
+        for coords, fill, outline in flames:
+            shape.addcomponent(coords, fill, outline)
+
+    # Car body parts
+    body_parts = [
+        (((-16, -28), (16, -28), (16, -22), (-16, -22)), "#B71C1C", "black"),  # Rear wing
+        (((-11, -22), (11, -22), (11, -2), (4, 24), (-4, 24), (-11, -2)), "#E53935", "black"),  # Chassis
+        (((-15, 22), (15, 22), (15, 27), (-15, 27)), "#FFFFFF", "black"),  # Front wing
+        (((-5, -10), (5, -10), (4, 4), (-4, 4)), "#212121", "black"),  # Cockpit
+        (((-3, -5), (3, -5), (3, 1), (-3, 1)), "#FFEB3B", "black"),  # Driver helmet
+    ]
+    for coords, fill, outline in body_parts:
+        shape.addcomponent(coords, fill, outline)
+
+    # Wheels
+    wheels = [
+        ((12, -21), (19, -21), (19, -9), (12, -9)),    # Rear right
+        ((-19, -21), (-12, -21), (-12, -9), (-19, -9)), # Rear left
+        ((10, 9), (16, 9), (16, 19), (10, 19)),        # Front right
+        ((-16, 9), (-10, 9), (-10, 19), (-16, 19)),    # Front left
+    ]
+    for coords in wheels:
+        shape.addcomponent(coords, "#212121", "black")
+
+    return shape
 
 
-# Podpięcie strzałek
-okno.listen()
-okno.onkey(w_gore, "Up")
-okno.onkey(w_dol, "Down")
-okno.onkey(w_lewo, "Left")
-okno.onkey(w_prawo, "Right")
+class F1Game:
+    def __init__(self) -> None:
+        self.score = 0
+        self.turbo_moves_left = 0
 
-okno.mainloop()
+        # Setup screen
+        self.screen = turtle.Screen()
+        self.screen.title("F1 Racing - Arrow Keys Trainer")
+        self.screen.bgcolor("#ECEFF1")
+        self.screen.setup(width=WINDOW_SIZE, height=WINDOW_SIZE)
+
+        # Register car shapes
+        self.screen.register_shape("f1_normal", create_f1_shape(with_turbo=False))
+        self.screen.register_shape("f1_turbo", create_f1_shape(with_turbo=True))
+
+        # Setup player car
+        self.player = turtle.Turtle()
+        self.player.shape("f1_normal")
+        self.player.shapesize(1.5, 1.5)
+        self.player.penup()
+        self.player.speed(0)
+        self.player.setheading(90)
+
+        # Setup collectible dot
+        self.reward = turtle.Turtle()
+        self.reward.shape("circle")
+        self.reward.color("#FFC107")
+        self.reward.shapesize(1.6, 1.6)
+        self.reward.penup()
+        self.reward.speed(0)
+        self.reward.goto(120, 120)
+
+        # Setup scoreboard
+        self.hud = turtle.Turtle()
+        self.hud.hideturtle()
+        self.hud.penup()
+        self.hud.goto(0, 290)
+        self.update_hud(f"F1 Score: {self.score}")
+
+        self.bind_controls()
+
+    def bind_controls(self) -> None:
+        self.screen.listen()
+        self.screen.onkey(lambda: self.move(90), "Up")
+        self.screen.onkey(lambda: self.move(270), "Down")
+        self.screen.onkey(lambda: self.move(180), "Left")
+        self.screen.onkey(lambda: self.move(0), "Right")
+
+    def update_hud(self, text: str) -> None:
+        self.hud.clear()
+        self.hud.write(text, align="center", font=("Arial", 24, "bold"))
+
+    def move(self, angle: int) -> None:
+        self.player.setheading(angle)
+        step = TURBO_STEP if self.turbo_moves_left > 0 else NORMAL_STEP
+
+        # Check screen boundaries before moving
+        if (
+            (angle == 90 and self.player.ycor() < BOUNDARY)
+            or (angle == 270 and self.player.ycor() > -BOUNDARY)
+            or (angle == 180 and self.player.xcor() > -BOUNDARY)
+            or (angle == 0 and self.player.xcor() < BOUNDARY)
+        ):
+            self.player.forward(step)
+
+        # Handle turbo countdown
+        if self.turbo_moves_left > 0:
+            self.turbo_moves_left -= 1
+            if self.turbo_moves_left == 0:
+                self.player.shape("f1_normal")
+                self.update_hud(f"F1 Score: {self.score}")
+
+        self.check_collision()
+
+    def check_collision(self) -> None:
+        if self.player.distance(self.reward) < CATCH_DISTANCE:
+            self.score += 1
+            play_turbo_sound()
+
+            # Activate turbo boost
+            self.turbo_moves_left = TURBO_MOVES_DURATION
+            self.player.shape("f1_turbo")
+
+            # Relocate and recolor reward
+            new_x = random.randint(-SPAWN_LIMIT, SPAWN_LIMIT)
+            new_y = random.randint(-SPAWN_LIMIT, SPAWN_LIMIT)
+            self.reward.goto(new_x, new_y)
+            self.reward.color(random.choice(REWARD_COLORS))
+
+            self.update_hud(f"🔥 TURBO! 🔥 Score: {self.score}")
+
+    def run(self) -> None:
+        self.screen.mainloop()
+
+
+if __name__ == "__main__":
+    game = F1Game()
+    game.run()
